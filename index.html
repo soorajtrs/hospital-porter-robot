@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hospital Porter Robot Pipeline</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+  /* layout concept: a single animated rail runs left-to-right through 5 numbered stage
+     cards (0-4, matching the repo's own phase numbering); a pulse travels the rail on loop
+     and each stage glows as it passes. click a stage to pin a highlight on it.
+     below: a gallery of the real sim/demo GIFs, grouped by what they show. */
+  :root{
+    color-scheme: dark;
+    --bg: #0a0e13;
+    --panel: #121922;
+    --panel-2: #0e141c;
+    --line: #273040;
+    --fg: #e9eef4;
+    --muted: #8a97a8;
+    --accent: #35d6c4;
+    --accent-2: #ffb454;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --head: 'Space Grotesk', 'Inter', sans-serif;
+    --body: 'Inter', sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    background: radial-gradient(ellipse 1200px 800px at 50% -10%, #142230 0%, var(--bg) 60%);
+    color: var(--fg);
+    font-family: var(--body);
+    padding-left: max(16px, env(safe-area-inset-left,0px));
+    padding-right: max(16px, env(safe-area-inset-right,0px));
+  }
+  .wrap{ max-width: 1120px; margin: 0 auto; padding-block: 48px 64px; }
+
+  .eyebrow{
+    font-family: var(--mono); font-size: 12px; letter-spacing: .14em; color: var(--accent);
+    text-transform: uppercase; display:flex; align-items:center; gap:10px; margin-bottom:14px;
+  }
+  .eyebrow::before{ content:""; width:7px; height:7px; border-radius:50%; background:var(--accent);
+    box-shadow:0 0 10px 2px var(--accent); flex:0 0 auto; }
+
+  h1{
+    font-family: var(--head); font-weight:700; font-size: clamp(28px, 4.4vw, 46px);
+    line-height:1.08; letter-spacing:-0.01em; margin: 0 0 12px; text-wrap: balance;
+  }
+  .sub{
+    color: var(--muted); font-size: 16px; line-height:1.55; max-width: 62ch; margin: 0 0 8px;
+  }
+  .sub b{ color: var(--fg); font-weight:600; }
+  .hint{ font-family:var(--mono); font-size:12px; color:var(--muted); margin:0 0 36px; }
+
+  /* ---- pipeline ---- */
+  .pipeline{ position:relative; margin-bottom: 44px; }
+  .rail-track{
+    position:absolute; left: 20px; right: 20px; top: 20px; height:2px;
+    background: var(--line); z-index:0; border-radius:2px;
+  }
+  .rail-pulse{
+    position:absolute; top: 20px; width:11px; height:11px; margin-top:-4.5px; margin-left:-5.5px;
+    border-radius:50%; background: var(--accent-2); z-index:1;
+    box-shadow: 0 0 0 3px rgba(255,180,84,.28), 0 0 18px 4px var(--accent-2);
+    animation: travel 7s linear infinite;
+  }
+  @keyframes travel{
+    0%   { left: 0%;   opacity:0; }
+    4%   { opacity:1; }
+    96%  { opacity:1; }
+    100% { left: 100%; opacity:0; }
+  }
+
+  .stage-row{
+    position:relative; z-index:2; display:flex; gap:14px;
+  }
+  .stage{
+    flex: 1 1 0; min-width:0; background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line); border-radius: 14px; padding: 0 16px 18px;
+    display:flex; flex-direction:column; cursor:pointer;
+    transition: border-color .2s, box-shadow .2s, transform .2s;
+  }
+  .stage:hover{ border-color: #3a4554; transform: translateY(-2px); }
+  .stage:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stage.active{
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 14px 34px -14px rgba(53,214,196,.55);
+    transform: translateY(-2px);
+  }
+  .badge{
+    width:40px; height:40px; border-radius:50%; background: var(--panel-2); border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-weight:600;
+    font-size:15px; color:var(--muted); margin: -20px 0 14px; flex:0 0 auto;
+    transition: border-color .2s, color .2s, box-shadow .2s, background .2s;
+    animation: glow 7s ease-in-out infinite;
+  }
+  .stage:nth-child(1) .badge{ animation-delay: -0.1s; }
+  .stage:nth-child(2) .badge{ animation-delay: 1.15s; }
+  .stage:nth-child(3) .badge{ animation-delay: 2.4s; }
+  .stage:nth-child(4) .badge{ animation-delay: 3.65s; }
+  .stage:nth-child(5) .badge{ animation-delay: 4.9s; }
+  @keyframes glow{
+    0%, 86%, 100% { border-color: var(--line); color:var(--muted); box-shadow:none; background:var(--panel-2); }
+    4%  { border-color: var(--accent-2); color:#1a140a; background:var(--accent-2);
+          box-shadow: 0 0 22px 2px var(--accent-2); }
+    14% { border-color: var(--line); color:var(--muted); box-shadow:none; background:var(--panel-2); }
+  }
+  .stage.active .badge{
+    animation-play-state: paused; border-color: var(--accent); color: var(--bg);
+    background: var(--accent); box-shadow: 0 0 16px 1px rgba(53,214,196,.6);
+  }
+  .stage h3{
+    font-family: var(--head); font-size:16px; font-weight:600; margin: 0 0 8px; letter-spacing:-.01em;
+  }
+  .stage p{ font-family: var(--mono); font-size:12.5px; line-height:1.55; color:var(--muted); margin:0; }
+  .stage p b{ color: var(--fg); font-weight:600; }
+
+  /* ---- toolchain strip ---- */
+  .tools{
+    display:flex; flex-wrap:wrap; gap:9px; align-items:center; padding-top:4px;
+  }
+  .tools span{ color:var(--muted); font-family:var(--mono); font-size:11px; letter-spacing:.06em;
+    text-transform:uppercase; margin-right:4px; }
+  .chip{
+    font-family: var(--mono); font-size:12px; color: var(--fg); background: var(--panel);
+    border:1px solid var(--line); border-radius:999px; padding:6px 13px; white-space:nowrap;
+  }
+  .chip.on{ border-color: #2f6a63; color: var(--accent); }
+
+  .footer{
+    margin-top:34px; padding-top:20px; border-top:1px solid var(--line);
+    font-size:13px; color:var(--muted); line-height:1.6; max-width:70ch;
+  }
+  .footer b{ color:var(--fg); font-weight:600; }
+
+  /* ---- harness section ---- */
+  .harness{ margin-top:60px; padding-top:40px; border-top:1px solid var(--line); }
+  .harness h2{
+    font-family: var(--head); font-weight:600; font-size: clamp(20px, 2.6vw, 28px);
+    margin:0 0 6px; letter-spacing:-.01em;
+  }
+  .harness .lead{ color:var(--muted); font-size:14px; margin:0 0 30px; max-width:70ch; }
+  .sec-label{
+    font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+    color: var(--accent); margin: 0 0 14px;
+  }
+  .sec-sub{ font-family:var(--mono); font-size:12px; color:var(--muted); margin:-8px 0 16px; }
+
+  .flow{ position:relative; margin-bottom:12px; }
+  .flow-track{ position:absolute; left:16px; right:16px; top:17px; height:2px; background:var(--line); z-index:0; }
+  .flow-pulse{
+    position:absolute; top:17px; width:9px; height:9px; margin-top:-3.5px; margin-left:-4.5px;
+    border-radius:50%; background: var(--accent); z-index:1;
+    box-shadow: 0 0 0 3px rgba(53,214,196,.25), 0 0 14px 3px var(--accent);
+    animation: flowtravel 6s linear infinite;
+  }
+  @keyframes flowtravel{ 0%{left:0%;opacity:0} 4%{opacity:1} 96%{opacity:1} 100%{left:100%;opacity:0} }
+  .flow-row{ position:relative; z-index:2; display:flex; gap:10px; margin-bottom:10px; }
+  .flow-node{
+    flex:1 1 0; min-width:0; background: var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:14px 12px; text-align:center;
+  }
+  .flow-node .dot{
+    width:34px; height:34px; border-radius:50%; background:var(--panel-2); border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center; margin:0 auto 10px; font-size:15px;
+  }
+  .flow-node h4{ font-family:var(--head); font-size:13px; font-weight:600; margin:0 0 5px; }
+  .flow-node p{ font-family:var(--mono); font-size:10.5px; color:var(--muted); margin:0; line-height:1.45; }
+  .flow-loopback{
+    font-family:var(--mono); font-size:11px; color:var(--accent-2); text-align:center; margin: 6px 0 0;
+  }
+
+  .loop-row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .loop-step{
+    font-family:var(--mono); font-size:12px; background:var(--panel); border:1px solid var(--line);
+    border-radius:999px; padding:7px 13px 7px 11px; white-space:nowrap; display:flex; gap:7px; align-items:center;
+  }
+  .loop-step b{ color:var(--accent); font-weight:600; }
+  .loop-arrow{ color:var(--muted); font-size:13px; }
+  .loop-guard{ font-family:var(--mono); font-size:11.5px; color:var(--muted); margin:4px 0 0; }
+  .loop-guard b{ color:var(--fg); }
+
+  .skills-grid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:20px; margin-bottom:18px; }
+  .skills-col{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 18px 16px; }
+  .skills-col h4{ font-family:var(--head); font-size:14px; margin:0 0 3px; }
+  .skills-col .n{ font-family:var(--mono); font-size:11px; color:var(--muted); margin:0 0 12px; }
+  .skill-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+  .skill-chip{
+    font-family:var(--mono); font-size:10.5px; background:var(--panel-2); border:1px solid var(--line);
+    color:var(--fg); border-radius:7px; padding:5px 8px; white-space:nowrap;
+  }
+  .skills-col .note{ font-family:var(--mono); font-size:10.5px; color:var(--muted); margin:12px 0 0; line-height:1.5; }
+  .benefit-pills{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:34px; }
+  .benefit-pill{
+    font-family:var(--mono); font-size:12px; color:var(--accent); background: rgba(53,214,196,.08);
+    border:1px solid #2f6a63; border-radius:999px; padding:8px 15px;
+  }
+
+  .stat-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:14px; margin-bottom:12px; }
+  .stat{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 16px 14px; }
+  .stat .v{ font-family:var(--head); font-weight:700; font-size:24px; color:var(--fg); font-variant-numeric:tabular-nums; }
+  .stat .l{ font-family:var(--mono); font-size:10.5px; color:var(--muted); margin-top:5px; line-height:1.45; }
+  .stat-note{ font-family:var(--mono); font-size:11px; color:var(--muted); margin:0 0 34px; }
+
+  .reason-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:14px; margin-bottom:16px; }
+  .reason{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .reason .num{ font-family:var(--mono); color:var(--accent-2); font-size:12px; margin-bottom:6px; }
+  .reason h4{ font-family:var(--head); font-size:14px; margin:0 0 6px; }
+  .reason p{ font-family:var(--mono); font-size:11px; color:var(--muted); margin:0; line-height:1.5; }
+  .brev-stats{ display:flex; flex-wrap:wrap; gap:14px; }
+  .brev-stat{
+    flex:1 1 220px; background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--line); border-radius:12px; padding:18px;
+  }
+  .brev-stat .v{ font-family:var(--head); font-weight:700; font-size:28px; color:var(--accent); }
+  .brev-stat .l{ font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:5px; }
+
+  @media (max-width: 700px){
+    .flow-row{ flex-direction:column; }
+    .flow-track, .flow-pulse{ display:none; }
+  }
+
+  /* ---- gallery ---- */
+  .gallery{ margin-top:60px; padding-top:40px; border-top:1px solid var(--line); }
+  .gallery h2{
+    font-family: var(--head); font-weight:600; font-size: clamp(20px, 2.6vw, 28px);
+    margin:0 0 6px; letter-spacing:-.01em;
+  }
+  .gallery .lead{ color:var(--muted); font-size:14px; margin:0 0 24px; }
+  .group-label{
+    font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+    color: var(--accent); margin: 0 0 14px;
+  }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-bottom:34px; }
+  .card{
+    background: var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden;
+  }
+  .card img{ display:block; width:100%; height:auto; background:#000; }
+  .card .cap{ padding:10px 14px 14px; }
+  .card .cap h4{ margin:0 0 4px; font-family:var(--head); font-size:14px; font-weight:600; }
+  .card .cap p{ margin:0; color:var(--muted); font-family:var(--mono); font-size:11.5px; line-height:1.5; }
+
+  @media (prefers-reduced-motion: reduce){
+    .rail-pulse, .badge{ animation: none !important; }
+  }
+
+  @media (max-width: 760px){
+    .stage-row{ flex-direction:column; gap:10px; }
+    .rail-track{ left:20px; right:auto; top:20px; bottom:20px; width:2px; height:auto; }
+    .rail-pulse{ animation-name: travel-v; top:0; left:20px !important; }
+    @keyframes travel-v{
+      0%   { top: 0%;   opacity:0; }
+      4%   { opacity:1; }
+      96%  { opacity:1; }
+      100% { top: 100%; opacity:0; }
+    }
+    .stage{ padding-left: 54px; padding-top:4px; position:relative; }
+    .badge{ position:absolute; left:0; margin:0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="eyebrow">Physical AI &middot; Simulation&nbsp;&rarr;&nbsp;Reality</div>
+  <h1>Hospital Porter Robot Pipeline</h1>
+  <p class="sub">A <b>Nova Carter</b> AMR learns to navigate a furnished 10-room hospital in simulation, then
+    ships to a real ROS&nbsp;2 stack. Five phases, one repo, every claim measured.</p>
+  <p class="hint">&darr; click a phase below to pin it &middot; scroll down for the agentic harness, the numbers, and the simulation GIFs</p>
+
+  <div class="pipeline">
+    <div class="rail-track"></div>
+    <div class="rail-pulse"></div>
+    <div class="stage-row" id="stageRow">
+      <div class="stage" tabindex="0" role="button" aria-pressed="false">
+        <div class="badge">0</div>
+        <h3>Scene &amp; assets</h3>
+        <p>Hospital built in <b>OpenUSD</b> &mdash; Nova Carter rig, AprilTag markers, measured room layout.</p>
+      </div>
+      <div class="stage" tabindex="0" role="button" aria-pressed="false">
+        <div class="badge">1</div>
+        <h3>Physics grounding</h3>
+        <p>Footprint <b>measured</b> from the real mesh. Footprint-based collisions. PhysX telemetry logged every step.</p>
+      </div>
+      <div class="stage" tabindex="0" role="button" aria-pressed="false">
+        <div class="badge">2</div>
+        <h3>Train in Isaac Lab</h3>
+        <p><b>PPO</b> across <b>1,024</b> parallel environments in the furnished hospital. Failures diagnosed, then fixed.</p>
+      </div>
+      <div class="stage" tabindex="0" role="button" aria-pressed="false">
+        <div class="badge">3</div>
+        <h3>Dispatch &amp; control</h3>
+        <p>Keyword missions resolve to a planner path with bedside waits &mdash; a web app drives <b>Isaac Sim</b> live.</p>
+      </div>
+      <div class="stage" tabindex="0" role="button" aria-pressed="false">
+        <div class="badge">4</div>
+        <h3>Validate &amp; deploy</h3>
+        <p><b>776 tests</b> passing. Policy stamped, exported to <b>ONNX</b>. Sim-to-deploy parity checked. <b>SLAM + Nav2</b> on the real stack.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="tools">
+    <span>Stack</span>
+    <div class="chip on">Isaac Sim</div>
+    <div class="chip on">Isaac Lab</div>
+    <div class="chip">Cosmos Reason</div>
+    <div class="chip on">ONNX</div>
+    <div class="chip on">ROS 2 + Nav2</div>
+    <div class="chip">NVIDIA L4 &middot; Brev</div>
+  </div>
+
+  <div class="footer">
+    Built with an <b>agentic harness</b>: 10 project-specific skills plus 21 leveraged NVIDIA Isaac skills,
+    running quality gates &mdash; physics, scene, training, and sim-to-deploy contract checks &mdash; at every phase.
+  </div>
+
+  <div class="harness">
+    <h2>The agentic harness</h2>
+    <p class="lead">Claude Code ran this project as the engineer's agent: planning, writing the Isaac Lab task, training on a remote GPU,
+      diagnosing failures from measured data, and re-running the whole validation pipeline &mdash; against 55 skills, ten written for this repo.</p>
+
+    <div class="sec-label">Request flow</div>
+    <div class="flow">
+      <div class="flow-track"></div>
+      <div class="flow-pulse"></div>
+      <div class="flow-row">
+        <div class="flow-node"><div class="dot">&#128100;</div><h4>Engineer</h4><p>Describes the goal</p></div>
+        <div class="flow-node"><div class="dot">&#9889;</div><h4>AI client</h4><p>Claude Code, driving a remote GPU</p></div>
+        <div class="flow-node"><div class="dot">&#128295;</div><h4>Skills + tools</h4><p>55 skills, subagents, scheduler</p></div>
+        <div class="flow-node"><div class="dot">&#128187;</div><h4>Brev GPU</h4><p>Isaac Lab 3.0, Sim 6.0.1, ROS&nbsp;2</p></div>
+        <div class="flow-node"><div class="dot">&#9989;</div><h4>Validators</h4><p>776 tests, fail-closed checks</p></div>
+      </div>
+      <p class="flow-loopback">&#8634; a request flows left to right; the agent loops back from Validators to the AI client on any failure</p>
+    </div>
+
+    <div class="sec-label" style="margin-top:36px">The operating loop</div>
+    <p class="sec-sub">Project memory, subagents, and automated quality gates on every pass.</p>
+    <div class="loop-row">
+      <div class="loop-step"><b>1</b>Plan</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>2</b>Implement</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>3</b>Test local</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>4</b>Run on GPU</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>5</b>Measure</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>6</b>Diagnose</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>7</b>Fix + test</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>8</b>Review</div><span class="loop-arrow">&rarr;</span>
+      <div class="loop-step"><b>9</b>Record</div><span class="loop-arrow">&#8634;</span>
+    </div>
+    <p class="loop-guard"><b>Guardrails:</b> permissions, secrets safety, fail-closed gates.</p>
+
+    <div class="sec-label" style="margin-top:36px">Skills: written vs. leveraged</div>
+    <div class="skills-grid">
+      <div class="skills-col">
+        <h4>Project skills we wrote</h4>
+        <div class="n">10 skills, specific to this repo</div>
+        <div class="skill-chips">
+          <span class="skill-chip">deploy-robotics-pipeline</span>
+          <span class="skill-chip">sim-deploy-contract-check</span>
+          <span class="skill-chip">isaaclab-rl-training</span>
+          <span class="skill-chip">ros2-rl-policy-deployment</span>
+          <span class="skill-chip">validate-scene-usd</span>
+          <span class="skill-chip">validate-prims-articulation</span>
+          <span class="skill-chip">validate-physx-grounding</span>
+          <span class="skill-chip">validate-training-policy</span>
+          <span class="skill-chip">validate-cosmos</span>
+          <span class="skill-chip">video-task-physics-validator</span>
+        </div>
+      </div>
+      <div class="skills-col">
+        <h4>Leveraged skills</h4>
+        <div class="n">21 of 55 available &mdash; 11 from NVIDIA's own Isaac skillset shown below</div>
+        <div class="skill-chips">
+          <span class="skill-chip">navigation-primitives</span>
+          <span class="skill-chip">occupancy-map</span>
+          <span class="skill-chip">isaac-sim-validator</span>
+          <span class="skill-chip">robot-navigation</span>
+          <span class="skill-chip">ros2-bridge</span>
+          <span class="skill-chip">troubleshooting</span>
+          <span class="skill-chip">migration</span>
+          <span class="skill-chip">physics-simulation</span>
+          <span class="skill-chip">sensor</span>
+          <span class="skill-chip">graphify</span>
+          <span class="skill-chip">pptx</span>
+        </div>
+        <p class="note">The remaining 34 (manipulation, camera placement, SDG) stay ready for the roadmap.</p>
+      </div>
+    </div>
+    <div class="benefit-pills">
+      <div class="benefit-pill">&#10003; Caught blank videos &amp; contract drift</div>
+      <div class="benefit-pill">&#10003; One command for the full quality gate</div>
+    </div>
+
+    <div class="sec-label">The harness in numbers (measured)</div>
+    <div class="stat-grid">
+      <div class="stat"><div class="v">8 days</div><div class="l">calendar span, 7 working days</div></div>
+      <div class="stat"><div class="v">1,694</div><div class="l">shell commands run by the agent</div></div>
+      <div class="stat"><div class="v">348 / 177</div><div class="l">files written / edits</div></div>
+      <div class="stat"><div class="v">776</div><div class="l">unit tests passing (3 skipped)</div></div>
+      <div class="stat"><div class="v">7 + 2</div><div class="l">subagents, independent code reviews</div></div>
+      <div class="stat"><div class="v">30</div><div class="l">timed check-ins on long jobs</div></div>
+      <div class="stat"><div class="v">40%&rarr;92%</div><div class="l">goal-reach over 4 diagnosed training runs</div></div>
+      <div class="stat"><div class="v">107 min</div><div class="l">full pipeline rerun, automated</div></div>
+    </div>
+    <p class="stat-note">Counted from the session transcript and the repository (10&ndash;18 Nov 2026).</p>
+
+    <div class="sec-label">Why it needs a high-end machine, and why Brev</div>
+    <div class="reason-grid">
+      <div class="reason"><div class="num">01</div><h4>RTX-class GPU</h4><p>12 GB or more of video memory, for rendering and thousands of parallel robots.</p></div>
+      <div class="reason"><div class="num">02</div><h4>A clean driver stack</h4><p>Our local machine crashed at start-up from duplicate GPU entries.</p></div>
+      <div class="reason"><div class="num">03</div><h4>Linux for ROS&nbsp;2</h4><p>Nav2 and ROS 2 deployment run on Ubuntu, so we used a cloud Linux box.</p></div>
+    </div>
+    <div class="brev-stats">
+      <div class="brev-stat"><div class="v">1,024</div><div class="l">robots trained in parallel on one NVIDIA L4 GPU</div></div>
+      <div class="brev-stat"><div class="v">~17k</div><div class="l">simulation steps per second (measured)</div></div>
+    </div>
+  </div>
+
+  <div class="gallery">
+    <h2>Simulation &amp; demo footage</h2>
+    <p class="lead">Real recordings, not renders &mdash; every clip below came out of this repo's own pipeline or live control centre.</p>
+
+    <div class="group-label">Live control centre</div>
+    <div class="grid">
+      <div class="card">
+        <img src="control_centre_dispatch.gif" alt="Control centre dispatch and live map" loading="lazy">
+        <div class="cap"><h4>Dispatch &amp; live map</h4><p>Floor-plan dispatch with the route driving live on the map.</p></div>
+      </div>
+      <div class="card">
+        <img src="control_centre_perception.gif" alt="YOLO perception detecting a wheelchair" loading="lazy">
+        <div class="cap"><h4>YOLO perception</h4><p>Head camera flags a wheelchair; detection never steers the robot.</p></div>
+      </div>
+      <div class="card">
+        <img src="policy_rollout_topdown.gif" alt="Top-down policy rollout" loading="lazy">
+        <div class="cap"><h4>Policy rollout (top-down)</h4><p>Trained policy navigating leg-by-leg toward the kitchen.</p></div>
+      </div>
+    </div>
+
+    <div class="group-label">Pipeline stages</div>
+    <div class="grid">
+      <div class="card">
+        <img src="scene_preview.gif" alt="Hospital USD scene preview" loading="lazy">
+        <div class="cap"><h4>Hospital scene</h4><p>The OpenUSD hospital: 10 rooms behind 1.2&nbsp;m doors.</p></div>
+      </div>
+      <div class="card">
+        <img src="before_training.gif" alt="Untrained policy before training" loading="lazy">
+        <div class="cap"><h4>Before training</h4><p>Untrained policy &mdash; unreliable, collides, stalls.</p></div>
+      </div>
+      <div class="card">
+        <img src="policy_rollout.gif" alt="Trained policy after training" loading="lazy">
+        <div class="cap"><h4>After training</h4><p>Trained PPO policy reaching goals reliably.</p></div>
+      </div>
+      <div class="card">
+        <img src="slam_mapping.gif" alt="SLAM mapping the hospital" loading="lazy">
+        <div class="cap"><h4>SLAM mapping</h4><p>slam_toolbox builds the map while the robot tours every room.</p></div>
+      </div>
+      <div class="card">
+        <img src="nav2_navigation.gif" alt="Nav2 navigation on the saved map" loading="lazy">
+        <div class="cap"><h4>Nav2 navigation</h4><p>AMCL localises on the saved map; Nav2 plans and drives.</p></div>
+      </div>
+      <div class="card">
+        <img src="mission_delivery.gif" alt="Full delivery mission" loading="lazy">
+        <div class="cap"><h4>Full delivery mission</h4><p>A complete bedside hand-over mission, end to end.</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.querySelectorAll('.stage').forEach(function(el){
+    function toggle(){
+      var was = el.classList.contains('active');
+      document.querySelectorAll('.stage').forEach(function(s){
+        s.classList.remove('active'); s.setAttribute('aria-pressed','false');
+      });
+      if(!was){ el.classList.add('active'); el.setAttribute('aria-pressed','true'); }
+    }
+    el.addEventListener('click', toggle);
+    el.addEventListener('keydown', function(e){
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(); }
+    });
+  });
+</script>
+</body>
+</html>
